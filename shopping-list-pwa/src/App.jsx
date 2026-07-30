@@ -1,68 +1,8 @@
 import { useState, useEffect } from 'react'
 import './App.css'
 
-// Database helper using IndexedDB
-const DB_NAME = 'ShoppingListDB';
-const DB_VERSION = 1;
-const STORE_NAME = 'shoppingList';
-
-const openDB = () => {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = (event) => {
-      const db = event.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const getAllItems = async () => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readonly');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const addItem = async (item) => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.add(item);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const updateItem = async (item) => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.put(item);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const deleteItem = async (id) => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-};
+// API Configuration - change this to your server URL when running with tunnel
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 function App() {
   const [items, setItems] = useState([]);
@@ -73,31 +13,38 @@ function App() {
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  // Load items on mount
+  // Load items from server on mount
   useEffect(() => {
     const loadItems = async () => {
       try {
-        const loadedItems = await getAllItems();
-        setItems(loadedItems);
+        // Get key from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        let keyFromUrl = urlParams.get('key');
+        
+        if (!keyFromUrl) {
+          // Generate new key if none exists
+          const response = await fetch(`${API_BASE_URL}/api/generate-key`);
+          const data = await response.json();
+          keyFromUrl = data.key;
+          window.history.replaceState({}, '', `?key=${keyFromUrl}`);
+        }
+        
+        setShareKey(keyFromUrl);
+        
+        // Fetch items from server
+        const response = await fetch(`${API_BASE_URL}/api/list/${keyFromUrl}`);
+        if (response.ok) {
+          const loadedItems = await response.json();
+          setItems(loadedItems);
+        }
       } catch (error) {
         console.error('Error loading items:', error);
-        displayToast('Error loading items');
+        displayToast('Error connecting to server. Make sure the server is running.');
       } finally {
         setIsLoading(false);
       }
     };
     loadItems();
-
-    // Generate or get share key from URL
-    const urlParams = new URLSearchParams(window.location.search);
-    const keyFromUrl = urlParams.get('key');
-    if (keyFromUrl) {
-      setShareKey(keyFromUrl);
-    } else {
-      const newKey = Math.random().toString(36).substring(2, 15);
-      setShareKey(newKey);
-      window.history.replaceState({}, '', `?key=${newKey}`);
-    }
   }, []);
 
   // Display toast notification
@@ -120,26 +67,57 @@ function App() {
   // Add to cart
   const addToCart = async (item) => {
     const updatedItem = { ...item, inCart: true };
-    await updateItem(updatedItem);
-    setItems(items.map(i => i.id === item.id ? updatedItem : i));
-    displayToast(`${item.name} добавлен в корзину!`);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/list/${shareKey}/items/${item.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inCart: true })
+      });
+      if (response.ok) {
+        setItems(items.map(i => i.id === item.id ? updatedItem : i));
+        displayToast(`${item.name} добавлен в корзину!`);
+      }
+    } catch (error) {
+      console.error('Error adding to cart:', error);
+      displayToast('Error updating item');
+    }
   };
 
   // Remove from cart
   const removeFromCart = async (item) => {
     const updatedItem = { ...item, inCart: false };
-    await updateItem(updatedItem);
-    setItems(items.map(i => i.id === item.id ? updatedItem : i));
-    displayToast(`${item.name} удалён из корзины`);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/list/${shareKey}/items/${item.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inCart: false })
+      });
+      if (response.ok) {
+        setItems(items.map(i => i.id === item.id ? updatedItem : i));
+        displayToast(`${item.name} удалён из корзины`);
+      }
+    } catch (error) {
+      console.error('Error removing from cart:', error);
+      displayToast('Error updating item');
+    }
   };
 
   // Delete item completely
   const deleteItemCompletely = async (id) => {
     const itemToDelete = items.find(i => i.id === id);
-    await deleteItem(id);
-    setItems(items.filter(i => i.id !== id));
-    if (itemToDelete) {
-      displayToast(`${itemToDelete.name} удалён`);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/list/${shareKey}/items/${id}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        setItems(items.filter(i => i.id !== id));
+        if (itemToDelete) {
+          displayToast(`${itemToDelete.name} удалён`);
+        }
+      }
+    } catch (error) {
+      console.error('Error deleting item:', error);
+      displayToast('Error deleting item');
     }
   };
 
@@ -154,16 +132,26 @@ function App() {
       return;
     }
 
-    const newItem = {
-      name: itemName.trim(),
-      inCart: false,
-      createdAt: new Date().toISOString()
-    };
-    
-    const id = await addItem(newItem);
-    setItems([...items, { ...newItem, id }]);
-    setSearchTerm('');
-    displayToast(`${itemName} добавлен в список!`);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/list/${shareKey}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: itemName.trim(), inCart: false })
+      });
+      
+      if (response.ok) {
+        const newItem = await response.json();
+        setItems([...items, newItem]);
+        setSearchTerm('');
+        displayToast(`${itemName} добавлен в список!`);
+      } else if (response.status === 400) {
+        const errorData = await response.json();
+        displayToast(errorData.error || 'Ошибка добавления');
+      }
+    } catch (error) {
+      console.error('Error adding item:', error);
+      displayToast('Error adding item');
+    }
   };
 
   // Share link
