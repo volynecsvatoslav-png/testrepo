@@ -122,7 +122,7 @@ function App() {
     const updatedItem = { ...item, inCart: true };
     await updateItem(updatedItem);
     setItems(items.map(i => i.id === item.id ? updatedItem : i));
-    displayToast(`${item.name} added to cart!`);
+    displayToast(`${item.name} добавлен в корзину!`);
   };
 
   // Remove from cart
@@ -130,7 +130,7 @@ function App() {
     const updatedItem = { ...item, inCart: false };
     await updateItem(updatedItem);
     setItems(items.map(i => i.id === item.id ? updatedItem : i));
-    displayToast(`${item.name} removed from cart`);
+    displayToast(`${item.name} удалён из корзины`);
   };
 
   // Delete item completely
@@ -139,7 +139,7 @@ function App() {
     await deleteItem(id);
     setItems(items.filter(i => i.id !== id));
     if (itemToDelete) {
-      displayToast(`${itemToDelete.name} deleted`);
+      displayToast(`${itemToDelete.name} удалён`);
     }
   };
 
@@ -150,7 +150,7 @@ function App() {
     // Check if item already exists
     const existingItem = items.find(item => item.name.toLowerCase() === itemName.toLowerCase());
     if (existingItem) {
-      displayToast('This item already exists!');
+      displayToast('Этот товар уже существует!');
       return;
     }
 
@@ -163,14 +163,14 @@ function App() {
     const id = await addItem(newItem);
     setItems([...items, { ...newItem, id }]);
     setSearchTerm('');
-    displayToast(`${itemName} added to list!`);
+    displayToast(`${itemName} добавлен в список!`);
   };
 
   // Share link
   const shareLink = `${window.location.origin}${window.location.pathname}?key=${shareKey}`;
   const copyShareLink = () => {
     navigator.clipboard.writeText(shareLink);
-    displayToast('Link copied to clipboard!');
+    displayToast('Ссылка скопирована в буфер обмена!');
   };
 
   if (isLoading) {
@@ -178,7 +178,7 @@ function App() {
       <div className="app">
         <div className="loading-container">
           <div className="loading-spinner"></div>
-          <p>Loading your shopping list...</p>
+          <p>Загрузка вашего списка покупок...</p>
         </div>
       </div>
     );
@@ -187,9 +187,9 @@ function App() {
   return (
     <div className="app">
       <header className="header">
-        <h1>🛒 Shopping List</h1>
+        <h1>🛒 Список покупок</h1>
         <button className="share-btn" onClick={copyShareLink}>
-          🔗 Share List
+          🔗 Поделиться списком
         </button>
       </header>
 
@@ -198,13 +198,13 @@ function App() {
           className={`tab ${activeTab === 'list' ? 'active' : ''}`}
           onClick={() => setActiveTab('list')}
         >
-          📋 Shopping List ({items.filter(i => !i.inCart).length})
+          📋 Список покупок ({items.filter(i => !i.inCart).length})
         </button>
         <button 
           className={`tab ${activeTab === 'cart' ? 'active' : ''}`}
           onClick={() => setActiveTab('cart')}
         >
-          🛍️ Cart ({items.filter(i => i.inCart).length})
+          🛍️ Корзина ({items.filter(i => i.inCart).length})
         </button>
       </div>
 
@@ -212,7 +212,7 @@ function App() {
         <input
           type="text"
           className="search-input"
-          placeholder={activeTab === 'list' ? "Search or add new item..." : "Search in cart..."}
+          placeholder={activeTab === 'list' ? "Найти или добавить новый товар..." : "Найти в корзине..."}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
         />
@@ -221,7 +221,7 @@ function App() {
             className="add-btn"
             onClick={() => handleAddItem(searchTerm)}
           >
-            + Add
+            + Добавить
           </button>
         )}
       </div>
@@ -230,8 +230,8 @@ function App() {
         {filteredItems.length === 0 ? (
           <p className="empty-message">
             {activeTab === 'list' 
-              ? (searchTerm ? 'No matching items. Type to add a new one!' : 'Your shopping list is empty!')
-              : 'Your cart is empty!'}
+              ? (searchTerm ? 'Нет совпадений. Введите название, чтобы добавить новый товар!' : 'Ваш список покупок пуст!')
+              : 'Ваша корзина пуста!'}
           </p>
         ) : (
           filteredItems.map(item => (
@@ -259,7 +259,7 @@ function App() {
       </div>
 
       <div className="share-info">
-        <small>Share this link: {shareLink.substring(0, 50)}...</small>
+        <small>Поделитесь этой ссылкой: {shareLink.substring(0, 50)}...</small>
       </div>
 
       {/* Toast Notification */}

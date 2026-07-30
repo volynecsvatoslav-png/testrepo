@@ -1,7 +1,7 @@
 {
-  "name": "Shopping List PWA",
-  "short_name": "ShoppingList",
-  "description": "Share your shopping list with anyone who has the link",
+  "name": "Список покупок PWA",
+  "short_name": "СписокПокупок",
+  "description": "Поделитесь своим списком покупок с любым человеком по ссылке",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
