@@ -1,0 +1,233 @@
+import { useState, useEffect } from 'react'
+import './App.css'
+
+// Database helper using IndexedDB
+const DB_NAME = 'ShoppingListDB';
+const DB_VERSION = 1;
+const STORE_NAME = 'shoppingList';
+
+const openDB = () => {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const getAllItems = async () => {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readonly');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const addItem = async (item) => {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.add(item);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const updateItem = async (item) => {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.put(item);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const deleteItem = async (id) => {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.delete(id);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+};
+
+function App() {
+  const [items, setItems] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [activeTab, setActiveTab] = useState('list'); // 'list' or 'cart'
+  const [shareKey, setShareKey] = useState('');
+
+  // Load items on mount
+  useEffect(() => {
+    const loadItems = async () => {
+      const loadedItems = await getAllItems();
+      setItems(loadedItems);
+    };
+    loadItems();
+
+    // Generate or get share key from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const keyFromUrl = urlParams.get('key');
+    if (keyFromUrl) {
+      setShareKey(keyFromUrl);
+    } else {
+      const newKey = Math.random().toString(36).substring(2, 15);
+      setShareKey(newKey);
+      window.history.replaceState({}, '', `?key=${newKey}`);
+    }
+  }, []);
+
+  // Filter items based on search and tab
+  const filteredItems = items.filter(item => {
+    const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
+    if (activeTab === 'list') {
+      return matchesSearch && !item.inCart;
+    } else {
+      return matchesSearch && item.inCart;
+    }
+  });
+
+  // Add to cart
+  const addToCart = async (item) => {
+    const updatedItem = { ...item, inCart: true };
+    await updateItem(updatedItem);
+    setItems(items.map(i => i.id === item.id ? updatedItem : i));
+  };
+
+  // Remove from cart
+  const removeFromCart = async (item) => {
+    const updatedItem = { ...item, inCart: false };
+    await updateItem(updatedItem);
+    setItems(items.map(i => i.id === item.id ? updatedItem : i));
+  };
+
+  // Delete item completely
+  const deleteItemCompletely = async (id) => {
+    await deleteItem(id);
+    setItems(items.filter(i => i.id !== id));
+  };
+
+  // Add new item
+  const handleAddItem = async (itemName) => {
+    if (!itemName.trim()) return;
+    
+    // Check if item already exists
+    const existingItem = items.find(item => item.name.toLowerCase() === itemName.toLowerCase());
+    if (existingItem) {
+      alert('This item already exists!');
+      return;
+    }
+
+    const newItem = {
+      name: itemName.trim(),
+      inCart: false,
+      createdAt: new Date().toISOString()
+    };
+    
+    const id = await addItem(newItem);
+    setItems([...items, { ...newItem, id }]);
+    setSearchTerm('');
+  };
+
+  // Share link
+  const shareLink = `${window.location.origin}${window.location.pathname}?key=${shareKey}`;
+  const copyShareLink = () => {
+    navigator.clipboard.writeText(shareLink);
+    alert('Link copied to clipboard!');
+  };
+
+  return (
+    <div className="app">
+      <header className="header">
+        <h1>🛒 Shopping List</h1>
+        <button className="share-btn" onClick={copyShareLink}>
+          🔗 Share List
+        </button>
+      </header>
+
+      <div className="tabs">
+        <button 
+          className={`tab ${activeTab === 'list' ? 'active' : ''}`}
+          onClick={() => setActiveTab('list')}
+        >
+          📋 Shopping List ({items.filter(i => !i.inCart).length})
+        </button>
+        <button 
+          className={`tab ${activeTab === 'cart' ? 'active' : ''}`}
+          onClick={() => setActiveTab('cart')}
+        >
+          🛍️ Cart ({items.filter(i => i.inCart).length})
+        </button>
+      </div>
+
+      <div className="search-container">
+        <input
+          type="text"
+          className="search-input"
+          placeholder={activeTab === 'list' ? "Search or add new item..." : "Search in cart..."}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+        {activeTab === 'list' && searchTerm && (
+          <button 
+            className="add-btn"
+            onClick={() => handleAddItem(searchTerm)}
+          >
+            + Add
+          </button>
+        )}
+      </div>
+
+      <div className="items-list">
+        {filteredItems.length === 0 ? (
+          <p className="empty-message">
+            {activeTab === 'list' 
+              ? (searchTerm ? 'No matching items. Type to add a new one!' : 'Your shopping list is empty!')
+              : 'Your cart is empty!'}
+          </p>
+        ) : (
+          filteredItems.map(item => (
+            <div key={item.id} className="item">
+              <span className="item-name">{item.name}</span>
+              <div className="item-actions">
+                {activeTab === 'list' ? (
+                  <button className="action-btn add-to-cart" onClick={() => addToCart(item)}>
+                    ➕
+                  </button>
+                ) : (
+                  <>
+                    <button className="action-btn remove-from-cart" onClick={() => removeFromCart(item)}>
+                      ➖
+                    </button>
+                    <button className="action-btn delete" onClick={() => deleteItemCompletely(item.id)}>
+                      🗑️
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="share-info">
+        <small>Share this link: {shareLink.substring(0, 50)}...</small>
+      </div>
+    </div>
+  )
+}
+
+export default App
