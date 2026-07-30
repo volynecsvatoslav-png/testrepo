@@ -1,0 +1,12 @@
+{
+  "lists": {
+    "test-key": [
+      {
+        "id": "80fab5fc-0a0f-4271-8f69-a1b03d2e770a",
+        "name": "Молоко",
+        "inCart": true,
+        "createdAt": "2026-07-30T18:21:57.052Z"
+      }
+    ]
+  }
+}
