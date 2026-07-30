@@ -69,12 +69,22 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('list'); // 'list' or 'cart'
   const [shareKey, setShareKey] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
   // Load items on mount
   useEffect(() => {
     const loadItems = async () => {
-      const loadedItems = await getAllItems();
-      setItems(loadedItems);
+      try {
+        const loadedItems = await getAllItems();
+        setItems(loadedItems);
+      } catch (error) {
+        console.error('Error loading items:', error);
+        displayToast('Error loading items');
+      } finally {
+        setIsLoading(false);
+      }
     };
     loadItems();
 
@@ -89,6 +99,13 @@ function App() {
       window.history.replaceState({}, '', `?key=${newKey}`);
     }
   }, []);
+
+  // Display toast notification
+  const displayToast = (message) => {
+    setToastMessage(message);
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 3000);
+  };
 
   // Filter items based on search and tab
   const filteredItems = items.filter(item => {
@@ -105,6 +122,7 @@ function App() {
     const updatedItem = { ...item, inCart: true };
     await updateItem(updatedItem);
     setItems(items.map(i => i.id === item.id ? updatedItem : i));
+    displayToast(`${item.name} added to cart!`);
   };
 
   // Remove from cart
@@ -112,12 +130,17 @@ function App() {
     const updatedItem = { ...item, inCart: false };
     await updateItem(updatedItem);
     setItems(items.map(i => i.id === item.id ? updatedItem : i));
+    displayToast(`${item.name} removed from cart`);
   };
 
   // Delete item completely
   const deleteItemCompletely = async (id) => {
+    const itemToDelete = items.find(i => i.id === id);
     await deleteItem(id);
     setItems(items.filter(i => i.id !== id));
+    if (itemToDelete) {
+      displayToast(`${itemToDelete.name} deleted`);
+    }
   };
 
   // Add new item
@@ -127,7 +150,7 @@ function App() {
     // Check if item already exists
     const existingItem = items.find(item => item.name.toLowerCase() === itemName.toLowerCase());
     if (existingItem) {
-      alert('This item already exists!');
+      displayToast('This item already exists!');
       return;
     }
 
@@ -140,14 +163,26 @@ function App() {
     const id = await addItem(newItem);
     setItems([...items, { ...newItem, id }]);
     setSearchTerm('');
+    displayToast(`${itemName} added to list!`);
   };
 
   // Share link
   const shareLink = `${window.location.origin}${window.location.pathname}?key=${shareKey}`;
   const copyShareLink = () => {
     navigator.clipboard.writeText(shareLink);
-    alert('Link copied to clipboard!');
+    displayToast('Link copied to clipboard!');
   };
+
+  if (isLoading) {
+    return (
+      <div className="app">
+        <div className="loading-container">
+          <div className="loading-spinner"></div>
+          <p>Loading your shopping list...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -226,6 +261,13 @@ function App() {
       <div className="share-info">
         <small>Share this link: {shareLink.substring(0, 50)}...</small>
       </div>
+
+      {/* Toast Notification */}
+      {showToast && (
+        <div className="toast-notification">
+          {toastMessage}
+        </div>
+      )}
     </div>
   )
 }
